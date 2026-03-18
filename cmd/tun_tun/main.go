@@ -1,18 +1,11 @@
 package main
 
 import (
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
-	"os"
-	"syscall"
-	"unsafe"
 
 	"tun_example/internal/iptool"
-	"tun_example/internal/tunctl"
-
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -20,54 +13,20 @@ const (
 )
 
 var (
+	tun0Name   = "tun10" // will be changed to utun* on darwin
+	tun1Name   = "tun11"
 	tun0IP     = net.ParseIP("10.0.0.2")
 	tun1IP     = net.ParseIP("10.0.1.2")
-	tun1SomeIP = net.ParseIP("10.0.1.3")
+	tun1SomeIP = net.ParseIP("10.0.1.1")
 )
 
 func main() {
-	tun0 := mustCreateTun("tun0", fmt.Sprintf("%s/%d", tun0IP.String(), tunPrefixLen))
-	tun1 := mustCreateTun("tun1", fmt.Sprintf("%s/%d", tun1IP.String(), tunPrefixLen))
+	tun0, tun1 := mustCreateTuns()
 
 	go pipe(tun0, tun1, &tun1SomeIP, nil)
 	go pipe(tun1, tun0, nil, &tun0IP)
 
 	select {}
-}
-
-func mustCreateTun(name string, ipMask string) *os.File {
-	f, err := os.OpenFile("/dev/net/tun", os.O_RDWR, 0)
-	if err != nil {
-		panic(err)
-	}
-
-	ifreq, err := unix.NewIfreq(name)
-	if err != nil {
-		slog.Error("new ifreq", "err", err)
-		os.Exit(1)
-	}
-	ifreq.SetUint16(unix.IFF_TUN | unix.IFF_NO_PI)
-
-	_, _, errno := syscall.Syscall(
-		syscall.SYS_IOCTL,
-		f.Fd(),
-		uintptr(unix.TUNSETIFF),
-		uintptr(unsafe.Pointer(ifreq)),
-	)
-	if errno != 0 {
-		err := os.NewSyscallError("ioctl", errno)
-		slog.Error(fmt.Sprintf("create tunnel %v: %v", name, err))
-		os.Exit(1)
-	}
-
-	err = tunctl.UpIface(name, ipMask)
-	if err != nil {
-		slog.Error(fmt.Sprintf("up face %v: %v", name, err))
-		os.Exit(1)
-	}
-
-	slog.Info("interface created", "name", name, "ip", ipMask)
-	return f
 }
 
 func pipe(a io.Reader, b io.Writer, newSrc, newDst *net.IP) {

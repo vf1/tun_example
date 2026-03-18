@@ -5,7 +5,7 @@ import (
 	"os/exec"
 )
 
-func UpIface(name string, ipMask string) error {
+func UpIface(name, ipMask string) error {
 	_ = exec.Command("ip", "addr", "flush", "dev", name).Run()
 	if err := exec.Command("ip", "addr", "add", ipMask, "dev", name).Run(); err != nil {
 		return fmt.Errorf("add ip (%v): %w", ipMask, err)
